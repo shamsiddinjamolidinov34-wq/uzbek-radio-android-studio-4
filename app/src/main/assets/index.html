@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oʻzbekiston Onlayn Radiosi — Jonli FM va Internet Efir</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b1120;
+      color: #f1f5f9;
+    }
+    .eq-bar {
+      width: 3px;
+      border-radius: 9999px;
+      background: linear-gradient(to top, #10b981, #38bdf8);
+      transform-origin: bottom;
+    }
+    .eq-playing .eq-bar:nth-child(1) { animation: eqBounce 0.7s ease-in-out infinite alternate; }
+    .eq-playing .eq-bar:nth-child(2) { animation: eqBounce 0.5s ease-in-out 0.15s infinite alternate; }
+    .eq-playing .eq-bar:nth-child(3) { animation: eqBounce 0.85s ease-in-out 0.3s infinite alternate; }
+    .eq-playing .eq-bar:nth-child(4) { animation: eqBounce 0.6s ease-in-out 0.1s infinite alternate; }
+    @keyframes eqBounce {
+      0% { height: 22%; }
+      100% { height: 100%; }
+    }
+    .station-card {
+      transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+    }
+    .station-card:hover {
+      transform: translateY(-2px);
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-32 sm:pb-28">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-sky-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          <i data-lucide="radio" class="w-5 h-5 text-slate-950"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            Oʻzbekiston Radiosi
+            <span id="liveBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              Jonli
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400">FM va onlayn radiostansiyalar katalogi</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="randomBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i data-lucide="shuffle" class="w-4 h-4 text-sky-400"></i>
+          <span class="hidden sm:inline">Tasodifiy</span>
+        </button>
+        <button id="syncApiBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i data-lucide="refresh-cw" class="w-4 h-4 text-emerald-400"></i>
+          <span class="hidden sm:inline">Bazani yangilash</span>
+        </button>
+        <button id="openAddModalBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition shadow-md shadow-emerald-500/20">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Qoʻshish</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 space-y-5">
+    <!-- Status Banner -->
+    <div id="apiStatusBanner" class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs sm:text-sm text-slate-300">
+      <div class="flex items-center gap-2">
+        <i data-lucide="globe" class="w-4 h-4 text-sky-400 shrink-0"></i>
+        <span id="apiStatusText">Oʻzbekiston stansiyalari katalogi yuklandi. Jonli oqimlar tekshirilmoqda...</span>
+      </div>
+      <span id="stationCountLabel" class="font-semibold text-emerald-400">0 ta kanal</span>
+    </div>
+
+    <!-- Search & Category Filters -->
+    <section class="space-y-3">
+      <div class="relative">
+        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Stansiya nomi, FM chastotasi (masalan, 106.5) yoki shaharni yozing..."
+          class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm text-white placeholder-slate-500 transition"
+        />
+        <button id="clearSearchBtn" type="button" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="categoryTabs" class="flex items-center gap-2 overflow-x-auto pb-1">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- Stations Grid -->
+    <section>
+      <div id="stationsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <!-- Populated by JS -->
+      </div>
+      <div id="emptyState" class="hidden text-center py-12 px-4 rounded-2xl border border-dashed border-slate-800 bg-slate-900/40">
+        <i data-lucide="radio-tower" class="w-10 h-10 text-slate-600 mx-auto mb-3"></i>
+        <h3 class="text-base font-semibold text-slate-200">Mos radiostansiya topilmadi</h3>
+        <p class="text-sm text-slate-400 mt-1">Qidiruv soʻzini oʻzgartiring yoki barcha kanallar boʻlimiga oʻting.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sticky Bottom Player -->
+  <footer class="fixed bottom-0 inset-x-0 z-40 border-t border-slate-800 bg-slate-950/95 backdrop-blur-lg shadow-2xl">
+    <div class="max-w-6xl mx-auto px-4 py-3">
+      <!-- Error / Info strip inside player -->
+      <div id="playerNotice" class="hidden mb-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center justify-between gap-2">
+        <span id="playerNoticeText"></span>
+        <button id="dismissNoticeBtn" type="button" class="text-amber-200 hover:text-white shrink-0">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <!-- Now Playing Info -->
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div id="playerAvatar" class="w-11 h-11 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
+            <div id="equalizer" class="flex items-end gap-0.5 h-5">
+              <span class="eq-bar h-2"></span>
+              <span class="eq-bar h-3"></span>
+              <span class="eq-bar h-4"></span>
+              <span class="eq-bar h-2.5"></span>
+            </div>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <p id="nowPlayingName" class="text-sm font-bold text-white truncate">Stansiya tanlanmagan</p>
+              <span id="nowPlayingFreq" class="hidden px-1.5 py-0.5 rounded bg-slate-800 text-[11px] font-medium text-emerald-400 shrink-0"></span>
+            </div>
+            <p id="nowPlayingMeta" class="text-xs text-slate-400 truncate">Tinglash uchun roʻyxatdan biror kanalni bosing</p>
+          </div>
+          <button id="playerFavBtn" type="button" title="Sevimliga qoʻshish" class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800/80 transition shrink-0">
+            <i data-lucide="heart" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Playback Controls -->
+        <div class="flex items-center justify-between sm:justify-end gap-3 sm:gap-4">
+          <div class="flex items-center gap-1.5">
+            <button id="prevBtn" type="button" title="Oldingi stansiya" class="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
+              <i data-lucide="skip-back" class="w-4 h-4"></i>
+            </button>
+            <button id="playPauseBtn" type="button" title="Ijro / Pauza" class="w-10 h-10 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/25 transition">
+              <i id="playPauseIcon" data-lucide="play" class="w-5 h-5 fill-current"></i>
+            </button>
+            <button id="nextBtn" type="button" title="Keyingi stansiya" class="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
+              <i data-lucide="skip-forward" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Volume & Sleep Timer -->
+          <div class="flex items-center gap-2">
+            <button id="muteBtn" type="button" title="Ovozni oʻchirish" class="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
+              <i id="volumeIcon" data-lucide="volume-2" class="w-4 h-4"></i>
+            </button>
+            <input id="volumeSlider" type="range" min="0" max="100" value="80" class="w-20 sm:w-24 accent-emerald-500 cursor-pointer" />
+
+            <div class="relative">
+              <button id="sleepTimerBtn" type="button" title="Uyqu taymeri" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                <i data-lucide="moon" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span id="sleepTimerLabel">Taymer</span>
+              </button>
+              <div id="sleepMenu" class="hidden absolute bottom-11 right-0 w-40 rounded-xl bg-slate-900 border border-slate-700 shadow-xl py-1 text-xs z-50">
+                <button data-sleep="15" type="button" class="w-full text-left px-3 py-2 hover:bg-slate-800 text-slate-200">15 daqiqadan soʻng</button>
+                <button data-sleep="30" type="button" class="w-full text-left px-3 py-2 hover:bg-slate-800 text-slate-200">30 daqiqadan soʻng</button>
+                <button data-sleep="60" type="button" class="w-full text-left px-3 py-2 hover:bg-slate-800 text-slate-200">60 daqiqadan soʻng</button>
+                <button data-sleep="0" type="button" class="w-full text-left px-3 py-2 hover:bg-slate-800 text-rose-400 border-t border-slate-800">Taymerni oʻchirish</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Add Custom Station Modal -->
+  <div id="addModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-white">Yangi radiostansiya qoʻshish</h2>
+        <button id="closeAddModalBtn" type="button" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="addStationForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Stansiya nomi *</label>
+          <input id="customName" type="text" required placeholder="Masalan: Sevimli FM" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none text-sm text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Chastota (ixtiyoriy)</label>
+            <input id="customFreq" type="text" placeholder="103.5 FM" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Shahar / Hudud</label>
+            <input id="customCity" type="text" placeholder="Toshkent" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none text-sm text-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Oqim (Stream) URL manzili (HTTPS) *</label>
+          <input id="customUrl" type="url" required placeholder="https://.../stream" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Kategoriya</label>
+          <select id="customCategory" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none text-sm text-white">
+            <option value="Musiqa">Musiqa</option>
+            <option value="Yangiliklar">Yangiliklar</option>
+            <option value="Hududiy">Hududiy</option>
+            <option value="Onlayn">Onlayn</option>
+          </select>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="cancelAddBtn" type="button" class="px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-300">Bekor qilish</button>
+          <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950">Saqlash va tinglash</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed top-16 right-4 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm shadow-xl"></div>
+
+  <audio id="audioPlayer" crossorigin="anonymous" preload="none"></audio>
+
+  <script>
+    // Curated Uzbekistan Radio Catalog (grounded in real Uzbekistan FM & online stations)
+    const BASE_STATIONS = [
+      { id: 'seethesea', name: 'See The Sea FM', frequency: 'Onlayn', city: 'Samarqand', category: 'Onlayn', streamUrl: 'https://listen5.myradio24.com/seethesea', tags: 'House, Electronic, Chill' },
+      { id: 'oriat-dono', name: 'Oriat Dono', frequency: '106.5 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: 'http://194.5.152.248:8000/dono', tags: 'Milliy, Madaniyat, Retro' },
+      { id: 'oriat-fm', name: 'Oriat FM', frequency: '100.5 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Pop, Xitlar, Shou' },
+      { id: 'ozbegim-taronasi', name: "Oʻzbegim Taronasi", frequency: '101.0 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Milliy estrada, Pop' },
+      { id: 'ozbekiston', name: "Oʻzbekiston Radiosi", frequency: '103.1 FM', city: 'Toshkent', category: 'Yangiliklar', streamUrl: '', tags: 'MTRK, Madaniyat, Xabarlar' },
+      { id: 'ozbekiston-24', name: "Oʻzbekiston 24", frequency: '87.9 FM', city: 'Toshkent', category: 'Yangiliklar', streamUrl: '', tags: 'MTRK, Yangiliklar, Tahlil' },
+      { id: 'yoshlar', name: 'Yoshlar Radiosi', frequency: '104.0 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'MTRK, Yoshlar, Musiqa' },
+      { id: 'mahalla', name: 'Mahalla Radiosi', frequency: '107.8 FM', city: 'Toshkent', category: 'Yangiliklar', streamUrl: '', tags: 'MTRK, Jamiyat, Maʼrifat' },
+      { id: 'maxima', name: 'Radio Maxima', frequency: '105.4 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Zamonaviy xitlar, Dance' },
+      { id: 'grand', name: 'Radio Grand', frequency: '101.5 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Pop, Koʻngilochar' },
+      { id: 'vodiy-sadosi', name: 'Vodiy Sadosi', frequency: '102.7 FM', city: 'Fargʻona vodiysi', category: 'Hududiy', streamUrl: '', tags: 'Hududiy, Musiqa, Yangiliklar' },
+      { id: 'hit-fm', name: 'Hit FM', frequency: '90.8 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Top xitlar, Pop' },
+      { id: 'nostalgie', name: 'Nostalgie FM', frequency: '104.4 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Retro, Klassik xitlar' },
+      { id: 'europa-plus', name: 'Europa Plus Uzbekistan', frequency: '100.5 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Xalqaro pop, Top 40' },
+      { id: 'avtoradio', name: 'Avtoradio', frequency: '102.0 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Yoʻl, Haydovchilar, Xitlar' },
+      { id: 'navroz', name: "Navroʻz Radiosi", frequency: '88.4 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Milliy, Estrada' },
+      { id: 'istiqlol', name: 'Istiqlol FM', frequency: '107.0 FM', city: 'Fargʻona', category: 'Hududiy', streamUrl: '', tags: 'Hududiy, Pop' },
+      { id: 'poytaxt', name: 'Poytaxt FM', frequency: '107.2 FM', city: 'Toshkent', category: 'Yangiliklar', streamUrl: '', tags: 'Shahar, Xabarlar' },
+      { id: 'sevimli', name: 'Sevimli FM', frequency: '103.5 FM', city: 'Toshkent', category: 'Musiqa', streamUrl: '', tags: 'Koʻngilochar, Musiqa' },
+      { id: 'samarqand-inform', name: 'Samarqand Inform', frequency: '104.5 FM', city: 'Samarqand', category: 'Hududiy', streamUrl: '', tags: 'Hududiy, Yangiliklar' },
+      { id: 'ruxsor', name: 'Ruxsor FM', frequency: 'FM', city: 'Fargʻona', category: 'Hududiy', streamUrl: '', tags: 'Hududiy, Musiqa' },
+      { id: 'iqbol', name: 'Iqbol FM', frequency: '107.5 FM', city: 'Andijon', category: 'Hududiy', streamUrl: '', tags: 'Hududiy, Milliy' },
+      { id: 'classic-fm', name: 'Classic FM', frequency: 'Onlayn', city: 'Toshkent', category: 'Onlayn', streamUrl: '', tags: 'Klassik musiqa, Instrumental' },
+      { id: 'retro-fm', name: 'Retro FM', frequency: 'Onlayn', city: 'Toshkent', category: 'Onlayn', streamUrl: '', tags: 'Retro, 80-90-yillar' },
+      { id: 'biz-fm', name: 'Biz FM', frequency: 'Onlayn', city: 'Toshkent', category: 'Onlayn', streamUrl: '', tags: 'Biznes, Lounge' },
+      { id: 'truck-fm', name: 'Truck FM', frequency: 'Onlayn', city: 'Oʻzbekiston', category: 'Onlayn', streamUrl: '', tags: 'Yoʻl, Rok, Pop' },
+      { id: 'nukus-fm', name: 'Nukus FM', frequency: 'FM', city: 'Nukus', category: 'Hududiy', streamUrl: '', tags: 'Qoraqalpogʻiston, Hududiy' },
+      { id: 'buxoro', name: 'Buxoro Radiosi', frequency: 'FM', city: 'Buxoro', category: 'Hududiy', streamUrl: '', tags: 'Hududiy, Madaniyat' }
+    ];
+
+    const CATEGORIES = ['Barchasi', 'Jonli efir', 'Sevimlilar', 'Musiqa', 'Yangiliklar', 'Hududiy', 'Onlayn'];
+
+    const API_ENDPOINTS = [
+      'https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/UZ?hidebroken=true&order=clickcount&reverse=true',
+      'https://at1.api.radio-browser.info/json/stations/bycountrycodeexact/UZ?hidebroken=true&order=clickcount&reverse=true',
+      'https://nl1.api.radio-browser.info/json/stations/bycountrycodeexact/UZ?hidebroken=true&order=clickcount&reverse=true'
+    ];
+
+    function loadStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function saveStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        // Ignore storage quota / sandbox restrictions
+      }
+    }
+
+    const state = {
+      stations: [...BASE_STATIONS],
+      favorites: loadStorage('uz_radio_favs', ['seethesea', 'oriat-dono', 'ozbegim-taronasi']),
+      customStations: loadStorage('uz_radio_custom', []),
+      currentStationId: null,
+      isPlaying: false,
+      isLoading: false,
+      volume: loadStorage('uz_radio_vol', 80),
+      isMuted: false,
+      searchQuery: '',
+      selectedCategory: 'Barchasi',
+      sleepRemainingSec: 0,
+      sleepIntervalId: null,
+      hlsInstance: null
+    };
+
+    // Merge custom stations on startup
+    if (Array.isArray(state.customStations) && state.customStations.length > 0) {
+      state.stations = [...state.customStations, ...state.stations];
+    }
+
+    // DOM Elements
+    const audio = document.getElementById('audioPlayer');
+    const stationsGrid = document.getElementById('stationsGrid');
+    const emptyState = document.getElementById('emptyState');
+    const categoryTabs = document.getElementById('categoryTabs');
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const stationCountLabel = document.getElementById('stationCountLabel');
+    const apiStatusText = document.getElementById('apiStatusText');
+    const nowPlayingName = document.getElementById('nowPlayingName');
+    const nowPlayingFreq = document.getElementById('nowPlayingFreq');
+    const nowPlayingMeta = document.getElementById('nowPlayingMeta');
+    const equalizer = document.getElementById('equalizer');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const playPauseIcon = document.getElementById('playPauseIcon');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const playerFavBtn = document.getElementById('playerFavBtn');
+    const volumeSlider = document.getElementById('volumeSlider');
+    const muteBtn = document.getElementById('muteBtn');
+    const volumeIcon = document.getElementById('volumeIcon');
+    const sleepTimerBtn = document.getElementById('sleepTimerBtn');
+    const sleepMenu = document.getElementById('sleepMenu');
+    const sleepTimerLabel = document.getElementById('sleepTimerLabel');
+    const playerNotice = document.getElementById('playerNotice');
+    const playerNoticeText = document.getElementById('playerNoticeText');
+    const dismissNoticeBtn = document.getElementById('dismissNoticeBtn');
+    const randomBtn = document.getElementById('randomBtn');
+    const syncApiBtn = document.getElementById('syncApiBtn');
+    const addModal = document.getElementById('addModal');
+    const openAddModalBtn = document.getElementById('openAddModalBtn');
+    const closeAddModalBtn = document.getElementById('closeAddModalBtn');
+    const cancelAddBtn = document.getElementById('cancelAddBtn');
+    const addStationForm = document.getElementById('addStationForm');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+    }
+
+    function showNotice(msg) {
+      playerNoticeText.textContent = msg;
+      playerNotice.classList.remove('hidden');
+    }
+
+    function hideNotice() {
+      playerNotice.classList.add('hidden');
+    }
+
+    function getFilteredStations() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.stations.filter((st) => {
+        if (state.selectedCategory === 'Sevimlilar' && !state.favorites.includes(st.id)) return false;
+        if (state.selectedCategory === 'Jonli efir' && !st.streamUrl) return false;
+        if (!['Barchasi', 'Sevimlilar', 'Jonli efir'].includes(state.selectedCategory)) {
+          if (st.category !== state.selectedCategory) return false;
+        }
+        if (!q) return true;
+        return (
+          st.name.toLowerCase().includes(q) ||
+          (st.frequency && st.frequency.toLowerCase().includes(q)) ||
+          (st.city && st.city.toLowerCase().includes(q)) ||
+          (st.tags && st.tags.toLowerCase().includes(q))
+        );
+      });
+    }
+
+    function renderCategories() {
+      categoryTabs.innerHTML = CATEGORIES.map((cat) => {
+        const active = state.selectedCategory === cat;
+        const cls = active
+          ? 'bg-emerald-500 text-slate-950 font-semibold border-emerald-400 shadow-sm shadow-emerald-500/20'
+          : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border-slate-800';
+        return `<button data-cat="${cat}" type="button" class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm border whitespace-nowrap transition ${cls}">${cat}</button>`;
+      }).join('');
+    }
+
+    function renderStations() {
+      const filtered = getFilteredStations();
+      const liveCount = state.stations.filter((s) => Boolean(s.streamUrl)).length;
+      stationCountLabel.textContent = `${filtered.length} ta kanal (${liveCount} jonli oqim)`;
+
+      if (filtered.length === 0) {
+        stationsGrid.innerHTML = '';
+        emptyState.classList.remove('hidden');
+      } else {
+        emptyState.classList.add('hidden');
+        stationsGrid.innerHTML = filtered.map((st) => {
+          const isCurrent = state.currentStationId === st.id;
+          const isFav = state.favorites.includes(st.id);
+          const hasStream = Boolean(st.streamUrl);
+
+          const cardBorder = isCurrent
+            ? 'border-emerald-500 bg-slate-900 shadow-lg shadow-emerald-500/10'
+            : 'border-slate-800 bg-slate-900/70 hover:border-slate-700 hover:bg-slate-900';
+
+          const statusPill = hasStream
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Efir tayyor</span>`
+            : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700">Oqim kutilmoqda</span>`;
+
+          return `
+            <div data-station-id="${st.id}" class="station-card rounded-2xl border p-4 cursor-pointer flex flex-col justify-between gap-3 ${cardBorder}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <h3 class="text-sm sm:text-base font-bold text-white truncate">${escapeHtml(st.name)}</h3>
+                  </div>
+                  <p class="text-xs text-slate-400 mt-0.5 truncate">${escapeHtml(st.city || 'Oʻzbekiston')} • ${escapeHtml(st.frequency || 'Onlayn')}</p>
+                </div>
+                <button data-fav-id="${st.id}" type="button" title="Sevimliga qoʻshish" class="p-1.5 rounded-lg hover:bg-slate-800 transition shrink-0 ${isFav ? 'text-rose-400' : 'text-slate-500 hover:text-rose-400'}">
+                  <i data-lucide="heart" class="w-4 h-4 ${isFav ? 'fill-current' : ''}"></i>
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  ${statusPill}
+                  <span class="text-[11px] text-slate-500 truncate">${escapeHtml(st.tags || st.category)}</span>
+                </div>
+                <button data-play-id="${st.id}" type="button" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition ${isCurrent && state.isPlaying ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-emerald-500 hover:text-slate-950'}">
+                  <i data-lucide="${isCurrent && state.isPlaying ? 'pause' : 'play'}" class="w-4 h-4 fill-current"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+      lucide.createIcons();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function updatePlayerUI() {
+      const st = state.stations.find((s) => s.id === state.currentStationId);
+      if (!st) {
+        nowPlayingName.textContent = 'Stansiya tanlanmagan';
+        nowPlayingFreq.classList.add('hidden');
+        nowPlayingMeta.textContent = 'Tinglash uchun roʻyxatdan biror kanalni bosing';
+        equalizer.classList.remove('eq-playing');
+        playPauseIcon.setAttribute('data-lucide', 'play');
+        playerFavBtn.classList.remove('text-rose-400');
+        lucide.createIcons();
+        return;
+      }
+
+      nowPlayingName.textContent = st.name;
+      if (st.frequency) {
+        nowPlayingFreq.textContent = st.frequency;
+        nowPlayingFreq.classList.remove('hidden');
+      } else {
+        nowPlayingFreq.classList.add('hidden');
+      }
+
+      if (state.isLoading) {
+        nowPlayingMeta.textContent = 'Efirga ulanmoqda...';
+      } else if (state.isPlaying) {
+        nowPlayingMeta.textContent = `${st.city || 'Oʻzbekiston'} • Jonli efir ketmoqda`;
+      } else if (!st.streamUrl) {
+        nowPlayingMeta.textContent = 'Ushbu stansiyaning ochiq HTTPS oqimi topilmadi';
+      } else {
+        nowPlayingMeta.textContent = `${st.city || 'Oʻzbekiston'} • Pauza`;
+      }
+
+      if (state.isPlaying) {
+        equalizer.classList.add('eq-playing');
+        playPauseIcon.setAttribute('data-lucide', 'pause');
+      } else {
+        equalizer.classList.remove('eq-playing');
+        playPauseIcon.setAttribute('data-lucide', 'play');
+      }
+
+      const isFav = state.favorites.includes(st.id);
+      playerFavBtn.className = `p-2 rounded-lg hover:bg-slate-800/80 transition shrink-0 ${isFav ? 'text-rose-400' : 'text-slate-400 hover:text-rose-400'}`;
+      playerFavBtn.innerHTML = `<i data-lucide="heart" class="w-4 h-4 ${isFav ? 'fill-current' : ''}"></i>`;
+      lucide.createIcons();
+    }
+
+    function destroyHls() {
+      if (state.hlsInstance) {
+        state.hlsInstance.destroy();
+        state.hlsInstance = null;
+      }
+    }
+
+    async function playStation(id) {
+      const st = state.stations.find((s) => s.id === id);
+      if (!st) return;
+
+      if (state.currentStationId === id && state.isPlaying) {
+        pausePlayback();
+        return;
+      }
+
+      hideNotice();
+      state.currentStationId = id;
+      destroyHls();
+      audio.pause();
+      audio.removeAttribute('src');
+
+      if (!st.streamUrl) {
+        state.isPlaying = false;
+        state.isLoading = false;
+        updatePlayerUI();
+        renderStations();
+        showNotice(`"${st.name}" uchun ochiq HTTPS oqim manzili hali biriktirilmagan. "Qoʻshish" tugmasi orqali oqim URL kiritishingiz yoki "Jonli efir" boʻlimidagi kanallarni tinglashingiz mumkin.`);
+        return;
+      }
+
+      state.isLoading = true;
+      state.isPlaying = false;
+      updatePlayerUI();
+      renderStations();
+
+      try {
+        if (st.streamUrl.includes('.m3u8') && window.Hls && Hls.isSupported()) {
+          state.hlsInstance = new Hls();
+          state.hlsInstance.loadSource(st.streamUrl);
+          state.hlsInstance.attachMedia(audio);
+          state.hlsInstance.on(Hls.Events.MANIFEST_PARSED, async () => {
+            try {
+              await audio.play();
+            } catch (err) {
+              handleStreamError(st);
+            }
+          });
+          state.hlsInstance.on(Hls.Events.ERROR, (event, data) => {
+            if (data && data.fatal) handleStreamError(st);
+          });
+        } else {
+          audio.src = st.streamUrl;
+          await audio.play();
+        }
+      } catch (err) {
+        handleStreamError(st);
+      }
+    }
+
+    function pausePlayback() {
+      audio.pause();
+      state.isPlaying = false;
+      state.isLoading = false;
+      updatePlayerUI();
+      renderStations();
+    }
+
+    function handleStreamError(st) {
+      state.isPlaying = false;
+      state.isLoading = false;
+      updatePlayerUI();
+      renderStations();
+      showNotice(`"${st.name}" efiriga ulanib boʻlmadi (oqim vaqtincha ishlamayotgan yoki HTTPS/CORS cheklovi boʻlishi mumkin). Boshqa jonli stansiyani sinab koʻring.`);
+    }
+
+    function toggleFavorite(id) {
+      if (!id) return;
+      if (state.favorites.includes(id)) {
+        state.favorites = state.favorites.filter((f) => f !== id);
+        showToast('Sevimlilardan olib tashlandi');
+      } else {
+        state.favorites.push(id);
+        showToast('Sevimlilarga qoʻshildi');
+      }
+      saveStorage('uz_radio_favs', state.favorites);
+      renderStations();
+      updatePlayerUI();
+    }
+
+    function stepStation(direction) {
+      const list = getFilteredStations();
+      if (list.length === 0) return;
+      const idx = list.findIndex((s) => s.id === state.currentStationId);
+      const nextIdx = idx === -1 ? 0 : (idx + direction + list.length) % list.length;
+      playStation(list[nextIdx].id);
+    }
+
+    function setVolume(val) {
+      state.volume = Math.max(0, Math.min(100, Number(val)));
+      audio.volume = state.isMuted ? 0 : state.volume / 100;
+      volumeSlider.value = state.volume;
+      saveStorage('uz_radio_vol', state.volume);
+
+      if (state.isMuted || state.volume === 0) {
+        volumeIcon.setAttribute('data-lucide', 'volume-x');
+      } else if (state.volume < 50) {
+        volumeIcon.setAttribute('data-lucide', 'volume-1');
+      } else {
+        volumeIcon.setAttribute('data-lucide', 'volume-2');
+      }
+      lucide.createIcons();
+    }
+
+    function setSleepTimer(minutes) {
+      if (state.sleepIntervalId) {
+        clearInterval(state.sleepIntervalId);
+        state.sleepIntervalId = null;
+      }
+      if (!minutes || minutes <= 0) {
+        state.sleepRemainingSec = 0;
+        sleepTimerLabel.textContent = 'Taymer';
+        showToast('Uyqu taymeri oʻchirildi');
+        return;
+      }
+      state.sleepRemainingSec = minutes * 60;
+      updateSleepLabel();
+      showToast(`Uyqu taymeri ${minutes} daqiqaga oʻrnatildi`);
+      state.sleepIntervalId = setInterval(() => {
+        state.sleepRemainingSec -= 1;
+        if (state.sleepRemainingSec <= 0) {
+          clearInterval(state.sleepIntervalId);
+          state.sleepIntervalId = null;
+          sleepTimerLabel.textContent = 'Taymer';
+          pausePlayback();
+          showToast('Uyqu taymeri tugadi — radio toʻxtatildi');
+        } else {
+          updateSleepLabel();
+        }
+      }, 1000);
+    }
+
+    function updateSleepLabel() {
+      const m = Math.floor(state.sleepRemainingSec / 60);
+      const s = state.sleepRemainingSec % 60;
+      sleepTimerLabel.textContent = `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    async function fetchLiveRadioBrowser() {
+      apiStatusText.textContent = 'Oʻzbekiston jonli radiostansiyalari bazadan yuklanmoqda...';
+      let data = null;
+
+      for (const url of API_ENDPOINTS) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            data = await res.json();
+            break;
+          }
+        } catch (e) {
+          // Try next mirror
+        }
+      }
+
+      if (!Array.isArray(data) || data.length === 0) {
+        apiStatusText.textContent = 'Katalog tayyor (lokal bazadagi Oʻzbekiston stansiyalari koʻrsatilmoqda).';
+        renderStations();
+        return;
+      }
+
+      const httpsStations = data.filter((item) => {
+        const u = item.url_resolved || item.url || '';
+        const isApp = Boolean(window.Capacitor) || location.protocol === 'http:' || location.protocol === 'capacitor:'; return isApp ? (u.startsWith('https://') || u.startsWith('http://')) : u.startsWith('https://');
+      });
+
+      let matchedCount = 0;
+      let addedCount = 0;
+
+      httpsStations.forEach((remote) => {
+        const remoteName = (remote.name || '').trim();
+        const remoteStream = (remote.url_resolved || remote.url || '').trim();
+        if (!remoteName || !remoteStream) return;
+
+        const normRemote = remoteName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const existing = state.stations.find((local) => {
+          const normLocal = local.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+          return normLocal && (normRemote.includes(normLocal) || normLocal.includes(normRemote));
+        });
+
+        if (existing) {
+          if (!existing.streamUrl) {
+            existing.streamUrl = remoteStream;
+            matchedCount++;
+          }
+        } else {
+          state.stations.push({
+            id: `rb-${remote.stationuuid || Math.random().toString(36).slice(2, 9)}`,
+            name: remoteName,
+            frequency: remote.bitrate ? `${remote.bitrate} kbps` : 'Onlayn',
+            city: remote.state || 'Oʻzbekiston',
+            category: 'Onlayn',
+            streamUrl: remoteStream,
+            tags: remote.tags || 'Onlayn radio',
+            isLiveApi: true
+          });
+          addedCount++;
+        }
+      });
+
+      apiStatusText.textContent = `Jonli baza yangilandi: ${httpsStations.length} ta HTTPS oqim topildi (${matchedCount} ta mavjud kanalga ulandi, ${addedCount} ta yangi qoʻshildi).`;
+      renderStations();
+    }
+
+    // Audio Events
+    audio.addEventListener('playing', () => {
+      state.isPlaying = true;
+      state.isLoading = false;
+      updatePlayerUI();
+      renderStations();
+    });
+
+    audio.addEventListener('pause', () => {
+      state.isPlaying = false;
+      state.isLoading = false;
+      updatePlayerUI();
+      renderStations();
+    });
+
+    audio.addEventListener('error', () => {
+      const st = state.stations.find((s) => s.id === state.currentStationId);
+      if (st && (state.isLoading || state.isPlaying)) {
+        handleStreamError(st);
+      }
+    });
+
+    // UI Event Listeners
+    categoryTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-cat]');
+      if (!btn) return;
+      state.selectedCategory = btn.getAttribute('data-cat');
+      renderCategories();
+      renderStations();
+    });
+
+    stationsGrid.addEventListener('click', (e) => {
+      const favBtn = e.target.closest('button[data-fav-id]');
+      if (favBtn) {
+        e.stopPropagation();
+        toggleFavorite(favBtn.getAttribute('data-fav-id'));
+        return;
+      }
+      const card = e.target.closest('[data-station-id]');
+      if (card) {
+        playStation(card.getAttribute('data-station-id'));
+      }
+    });
+
+    searchInput.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
+      renderStations();
+    });
+
+    clearSearchBtn.addEventListener('click', () => {
+      state.searchQuery = '';
+      searchInput.value = '';
+      clearSearchBtn.classList.add('hidden');
+      renderStations();
+    });
+
+    playPauseBtn.addEventListener('click', () => {
+      if (!state.currentStationId) {
+        const firstLive = state.stations.find((s) => Boolean(s.streamUrl)) || state.stations[0];
+        if (firstLive) playStation(firstLive.id);
+        return;
+      }
+      if (state.isPlaying) {
+        pausePlayback();
+      } else {
+        playStation(state.currentStationId);
+      }
+    });
+
+    prevBtn.addEventListener('click', () => stepStation(-1));
+    nextBtn.addEventListener('click', () => stepStation(1));
+    playerFavBtn.addEventListener('click', () => toggleFavorite(state.currentStationId));
+
+    volumeSlider.addEventListener('input', (e) => {
+      state.isMuted = false;
+      setVolume(e.target.value);
+    });
+
+    muteBtn.addEventListener('click', () => {
+      state.isMuted = !state.isMuted;
+      setVolume(state.volume);
+    });
+
+    sleepTimerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sleepMenu.classList.toggle('hidden');
+    });
+
+    sleepMenu.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-sleep]');
+      if (!btn) return;
+      setSleepTimer(Number(btn.getAttribute('data-sleep')));
+      sleepMenu.classList.add('hidden');
+    });
+
+    document.addEventListener('click', () => {
+      sleepMenu.classList.add('hidden');
+    });
+
+    dismissNoticeBtn.addEventListener('click', hideNotice);
+
+    randomBtn.addEventListener('click', () => {
+      const liveList = state.stations.filter((s) => Boolean(s.streamUrl));
+      const pool = liveList.length > 0 ? liveList : state.stations;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      if (pick) playStation(pick.id);
+    });
+
+    syncApiBtn.addEventListener('click', fetchLiveRadioBrowser);
+
+    // Add Custom Station Modal
+    function closeAddModal() {
+      addModal.classList.add('hidden');
+      addStationForm.reset();
+    }
+
+    openAddModalBtn.addEventListener('click', () => addModal.classList.remove('hidden'));
+    closeAddModalBtn.addEventListener('click', closeAddModal);
+    cancelAddBtn.addEventListener('click', closeAddModal);
+
+    addStationForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('customName').value.trim();
+      const frequency = document.getElementById('customFreq').value.trim() || 'Onlayn';
+      const city = document.getElementById('customCity').value.trim() || 'Oʻzbekiston';
+      const streamUrl = document.getElementById('customUrl').value.trim();
+      const category = document.getElementById('customCategory').value;
+
+      if (!name || (!streamUrl.startsWith('https://') && !streamUrl.startsWith('http://'))) {
+        showToast('Iltimos, https:// bilan boshlanuvchi oqim manzilini kiriting');
+        return;
+      }
+
+      const newStation = {
+        id: `custom-${Date.now()}`,
+        name,
+        frequency,
+        city,
+        category,
+        streamUrl,
+        tags: 'Foydalanuvchi qoʻshgan'
+      };
+
+      state.customStations.unshift(newStation);
+      state.stations.unshift(newStation);
+      saveStorage('uz_radio_custom', state.customStations);
+
+      closeAddModal();
+      renderStations();
+      playStation(newStation.id);
+      showToast(`"${name}" qoʻshildi`);
+    });
+
+    // Init
+    setVolume(state.volume);
+    renderCategories();
+    renderStations();
+    updatePlayerUI();
+    fetchLiveRadioBrowser();
+  </script>
+</body>
+</html>
